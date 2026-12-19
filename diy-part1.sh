@@ -171,4 +171,4 @@ if [ -f "$DHRY_MAKEFILE" ] && ! grep -q 'HZ=100' "$DHRY_MAKEFILE"; then
     echo "dhrystone 修补完成。"
 fi
 
-
+echo "diy-part1.sh done."
