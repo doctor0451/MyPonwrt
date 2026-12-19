@@ -157,3 +157,18 @@ else
 fi
 
 echo "diy-part1.sh done: luci-app-airoha-npu cloned, luci-theme-carbon cloned, luci-app-traffic cloned, small feed added, apk downloaded, autocore checked."
+
+# ============================================================
+# 6.修复 dhrystone 在 musl 下因缺少 HZ 定义导致的编译失败
+# ============================================================
+DHRY_MAKEFILE="feeds/packages/utils/dhrystone/Makefile"
+if [ -f "$DHRY_MAKEFILE" ] && ! grep -q 'HZ=100' "$DHRY_MAKEFILE"; then
+    echo "修补 dhrystone Makefile（musl 缺少 HZ 定义）..."
+    sed -i '/define Build\/Compile/,/endef/ {
+        /endef/i\
+        $(MAKE) -C $(PKG_BUILD_DIR)/src CFLAGS="$(TARGET_CFLAGS) -DHZ=100"
+    }' "$DHRY_MAKEFILE"
+    echo "dhrystone 修补完成。"
+fi
+
+
