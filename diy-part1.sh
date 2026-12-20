@@ -158,16 +158,3 @@ fi
 
 echo "diy-part1.sh done: luci-app-airoha-npu cloned, luci-theme-carbon cloned, luci-app-traffic cloned, small feed added, apk downloaded, autocore checked."
 
-# ============================================================
-# 修复 dhrystone 在 GCC 14/15 下的 K&R 函数声明兼容性问题
-# 强制使用 -std=gnu99，使空参数列表 () 按旧标准解释
-# ============================================================
-DHRY_MAKEFILE="feeds/packages/utils/dhrystone/Makefile"
-if [ -f "$DHRY_MAKEFILE" ]; then
-    echo "修补 dhrystone Makefile（强制 -std=gnu99）..."
-    # 在 Build/Compile 段中，为 make 调用附加 CFLAGS
-    sed -i '/define Build\/Compile/,/endef/ {
-        /$(MAKE)/ s|$(MAKE)|$(MAKE) CFLAGS="$(TARGET_CFLAGS) -std=gnu99"|
-    }' "$DHRY_MAKEFILE"
-    echo "dhrystone 修补完成。"
-fi
