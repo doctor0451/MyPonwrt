@@ -134,6 +134,28 @@ set_config() {
 }
 
 # ============================================================
+# 修复 dhrystone 在 GCC 15 下的 K&R 函数声明兼容性问题
+# 必须放在 feeds update 之后（diy-part2.sh 时机正确）
+# ============================================================
+DHRY_MAKEFILE="feeds/packages/utils/dhrystone/Makefile"
+if [ -f "$DHRY_MAKEFILE" ]; then
+    echo "修补 dhrystone Makefile（强制 -std=gnu99）..."
+    # 在 Build/Compile 段的 make 调用中注入 CFLAGS
+    sed -i '/define Build\/Compile/,/endef/ {
+        /$(MAKE)/ s|$(MAKE)|$(MAKE) CFLAGS="$(TARGET_CFLAGS) -std=gnu99"|
+    }' "$DHRY_MAKEFILE"
+    # 验证是否插入成功
+    if grep -q 'std=gnu99' "$DHRY_MAKEFILE"; then
+        echo "dhrystone 修补成功。"
+    else
+        echo "警告：dhrystone 修补未生效，尝试直接禁用该包..."
+        set_config CONFIG_PACKAGE_dhrystone n
+    fi
+else
+    echo "警告：未找到 dhrystone Makefile，跳过修补。"
+fi
+
+# ============================================================
 # 6. 启用 iStore 商店（云编译时可选，默认关闭）
 # ============================================================
 if [ "${ISTORE_ENABLED:-false}" = "true" ]; then
