@@ -121,17 +121,20 @@ fi
 # 兼容三种情况：已存在、已注释、不存在
 # 说明：原第6段内部定义，现移到此处供后续各段共用
 # ============================================================
-set_config() {
-    local key="$1"
-    local value="$2"
-    if grep -q "^${key}=" .config; then
-        sed -i "s|^${key}=.*|${key}=${value}|" .config
-    elif grep -q "^# ${key} is not set" .config; then
-        sed -i "s|^# ${key} is not set|${key}=${value}|" .config
-    else
-        echo "${key}=${value}" >> .config
-    fi
-}
+# 修复 dhrystone 在 GCC 15 下的 K&R 函数声明兼容性问题
+DHRY_MAKEFILE="feeds/packages/utils/dhrystone/Makefile"
+if [ -f "$DHRY_MAKEFILE" ]; then
+    echo "修补 dhrystone Makefile（强制 -std=gnu99）..."
+    sed -i '/define Build\/Compile/,/endef/ {
+        /$(MAKE)/ s|$(MAKE)|$(MAKE) CFLAGS="$(TARGET_CFLAGS) -std=gnu99"|
+    }' "$DHRY_MAKEFILE"
+    grep -q 'std=gnu99' "$DHRY_MAKEFILE" && echo "dhrystone 修补成功。" || {
+        echo "警告：修补未生效，直接禁用 dhrystone。"
+        set_config CONFIG_PACKAGE_dhrystone n
+    }
+else
+    echo "未找到 dhrystone Makefile，跳过。"
+fi
 
 # ============================================================
 # 修复 dhrystone 在 GCC 15 下的 K&R 函数声明兼容性问题
