@@ -61,6 +61,7 @@ grep -q "^CONFIG_PACKAGE_luci-app-traffic=" .config || echo "CONFIG_PACKAGE_luci
 
 sed -i 's/^# CONFIG_PACKAGE_vnstat2 is not set/CONFIG_PACKAGE_vnstat2=y/' .config
 grep -q "^CONFIG_PACKAGE_vnstat2=" .config || echo "CONFIG_PACKAGE_vnstat2=y" >> .config
+
 # ============================================================
 # 5. 集成自定义 apk 软件包
 #    把 apk 放到 files/etc/apk/custom-packages/
@@ -121,19 +122,37 @@ fi
 # 兼容三种情况：已存在、已注释、不存在
 # 说明：原第6段内部定义，现移到此处供后续各段共用
 # ============================================================
-# 修复 dhrystone 在 GCC 15 下的 K&R 函数声明兼容性问题
-DHRY_MAKEFILE="feeds/packages/utils/dhrystone/Makefile"
-if [ -f "$DHRY_MAKEFILE" ]; then
-    echo "修补 dhrystone Makefile（强制 -std=gnu99）..."
-    sed -i '/define Build\/Compile/,/endef/ {
-        /$(MAKE)/ s|$(MAKE)|$(MAKE) CFLAGS="$(TARGET_CFLAGS) -std=gnu99"|
-    }' "$DHRY_MAKEFILE"
-    grep -q 'std=gnu99' "$DHRY_MAKEFILE" && echo "dhrystone 修补成功。" || {
-        echo "警告：修补未生效，直接禁用 dhrystone。"
-        set_config CONFIG_PACKAGE_dhrystone n
-    }
+set_config() {
+    local key="$1"
+    local value="$2"
+    if grep -q "^${key}=" .config; then
+        sed -i "s|^${key}=.*|${key}=${value}|" .config
+    elif grep -q "^# ${key} is not set" .config; then
+        sed -i "s|^# ${key} is not set|${key}=${value}|" .config
+    else
+        echo "${key}=${value}" >> .config
+    fi
+}
+
+# ============================================================
+# 👇 新增：修复 airoha-pon-daemons 缺少 rust-package.mk 的问题
+# 原因：feeds/packages/lang/rust/ 中该文件可能因上游 Rust 迁移而被移除
+# 方案：从 ImmortalWrt packages 仓库补回；下载失败则禁用该包兜底
+# ============================================================
+RUST_PKG_MK="feeds/packages/lang/rust/rust-package.mk"
+if [ ! -f "$RUST_PKG_MK" ]; then
+    echo "rust-package.mk 缺失，尝试从 ImmortalWrt packages 补回..."
+    mkdir -p "$(dirname "$RUST_PKG_MK")"
+    curl -sL -o "$RUST_PKG_MK" \
+        "https://raw.githubusercontent.com/immortalwrt/packages/master/lang/rust/rust-package.mk" || true
+    if [ -s "$RUST_PKG_MK" ]; then
+        echo "rust-package.mk 补回成功。"
+    else
+        echo "警告：rust-package.mk 下载失败，尝试禁用 airoha-pon-daemons。"
+        set_config CONFIG_PACKAGE_airoha-pon-daemons n
+    fi
 else
-    echo "未找到 dhrystone Makefile，跳过。"
+    echo "rust-package.mk 已存在，跳过。"
 fi
 
 # ============================================================
