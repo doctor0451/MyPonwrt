@@ -156,6 +156,31 @@ else
 fi
 
 # ============================================================
+# 修复 airoha-pon-daemons 在 PKG_BUILD_DIR 根目录找不到 Makefile 的问题
+# 原因：源码 Makefile 不在根目录，OpenWrt 默认在根目录执行 make 会失败
+# 方案：在包的 Makefile 中指定 MAKE_PATH（子目录路径）
+# ============================================================
+PON_DAEMONS_MK="feeds/pon_userspace/airoha-pon-daemons/Makefile"
+if [ -f "$PON_DAEMONS_MK" ]; then
+    if ! grep -q 'MAKE_PATH' "$PON_DAEMONS_MK"; then
+        echo "修补 airoha-pon-daemons Makefile（添加 MAKE_PATH）..."
+        # 在 include $(INCLUDE_DIR)/package.mk 之后插入 MAKE_PATH
+        sed -i '/include $(INCLUDE_DIR)\/package.mk/a\
+MAKE_PATH:=src' "$PON_DAEMONS_MK"
+        if grep -q 'MAKE_PATH' "$PON_DAEMONS_MK"; then
+            echo "airoha-pon-daemons MAKE_PATH 修补成功。"
+        else
+            echo "警告：MAKE_PATH 插入未生效，尝试禁用该包。"
+            set_config CONFIG_PACKAGE_airoha-pon-daemons n
+        fi
+    else
+        echo "airoha-pon-daemons 已有 MAKE_PATH 定义，跳过。"
+    fi
+else
+    echo "未找到 airoha-pon-daemons Makefile，跳过。"
+fi
+
+# ============================================================
 # 6. 启用 iStore 商店（云编译时可选，默认关闭）
 # ============================================================
 if [ "${ISTORE_ENABLED:-false}" = "true" ]; then
