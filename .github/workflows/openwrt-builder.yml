@@ -10,43 +10,42 @@
 # See /LICENSE for more information.
 #
 
-name: PonWrt Builder  # 👈 顶级 name 不支持表达式，保持固定
+name: PonWrt Builder
 
 on:
   repository_dispatch:
   workflow_dispatch:
     inputs:
-      enable_carbon_theme:           # 👈 修改：置于最前，默认开启
+      enable_carbon_theme:
         description: '启用 luci-theme-carbon 主题'
         required: false
         default: true
         type: boolean
-      enable_plugins:                # 👈 修改：默认开启
+      enable_plugins:
         description: '安装 plugin.txt 中的插件和主题'
         required: false
         default: true
         type: boolean
-      enable_docker_kernel:          # 👈 修改：默认开启
+      enable_docker_kernel:
         description: '启用 Docker 内核支持 (Cgroups/IPvlan等)'
         required: false
         default: true
         type: boolean
-      enable_docker_apps:            # 👈 保持：拆分为 Docker 用户态软件，默认关闭
+      enable_docker_apps:
         description: '启用 Docker 用户态软件 (dockerd等)'
         required: false
         default: false
         type: boolean
-      enable_istore:                 # 👈 保持：iStore 商店开关，默认关闭
+      enable_istore:
         description: '启用 iStore 商店'
         required: false
         default: false
         type: boolean
-      disable_recovery:              # 👈 修改：默认开启（不发布 recovery）
+      disable_recovery:
         description: '不发布 initramfs-recovery 固件'
         required: false
         default: true
         type: boolean
-      # 👈 移除：enable_usb_storage 选项已取消
 
 env:
   REPO_URL: https://github.com/pbs05/ponwrt.git
@@ -59,35 +58,32 @@ env:
   UPLOAD_FIRMWARE: true
   UPLOAD_RELEASE: true
   TZ: Asia/Shanghai
-  # 👈 修改：移除硬编码的 FIRMWARE_PREFIX，改为在后续步骤中动态生成
-  CARBON_THEME_ENABLED: ${{ github.event.inputs.enable_carbon_theme || 'true' }}   # 👈 修改：默认回退值为 true
-  PLUGINS_ENABLED: ${{ github.event.inputs.enable_plugins || 'true' }}   # 👈 修改：默认回退值为 true
-  DOCKER_KERNEL_ENABLED: ${{ github.event.inputs.enable_docker_kernel || 'true' }}   # 👈 修改：默认回退值为 true
-  DOCKER_APPS_ENABLED: ${{ github.event.inputs.enable_docker_apps || 'false' }}       # 👈 保持
-  ISTORE_ENABLED: ${{ github.event.inputs.enable_istore || 'false' }}    # 👈 保持
-  DISABLE_RECOVERY: ${{ github.event.inputs.disable_recovery || 'true' }}   # 👈 修改：默认回退值为 true
-  USB_STORAGE_ENABLED: 'true'    # 👈 修改：取消用户选项，强制固定开启
-  KEEP_WORKFLOW_RUNS: 10         # 👈 新增：保留 Actions 运行记录的数量
-  KEEP_RELEASES: 10              # 👈 新增：保留 Releases 版本的数量
-  KEEP_DAYS: 20                  # 👈 新增：保留天数的统一参数 (替代原 retain_days)
-  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # 👈 新增：全局注入 Token，确保 diy-part1.sh 中的 gh 命令能正常执行
+  CARBON_THEME_ENABLED: ${{ github.event.inputs.enable_carbon_theme || 'true' }}
+  PLUGINS_ENABLED: ${{ github.event.inputs.enable_plugins || 'true' }}
+  DOCKER_KERNEL_ENABLED: ${{ github.event.inputs.enable_docker_kernel || 'true' }}
+  DOCKER_APPS_ENABLED: ${{ github.event.inputs.enable_docker_apps || 'false' }}
+  ISTORE_ENABLED: ${{ github.event.inputs.enable_istore || 'false' }}
+  DISABLE_RECOVERY: ${{ github.event.inputs.disable_recovery || 'true' }}
+  USB_STORAGE_ENABLED: 'true'
+  KEEP_WORKFLOW_RUNS: 10
+  KEEP_RELEASES: 10
+  KEEP_DAYS: 20
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   build:
     runs-on: ubuntu-22.04
-    # 👈 修改：Carbon 主题放最前，移除 U盘选项
     name: PonWrt${{ github.event.inputs.enable_carbon_theme == 'true' && '-Carbon主题' || '' }}${{ github.event.inputs.enable_plugins == 'true' && '-插件' || '' }}${{ (github.event.inputs.enable_docker_kernel == 'true' || github.event.inputs.enable_docker_apps == 'true') && '-docker' || '' }}${{ github.event.inputs.enable_docker_kernel == 'true' && '_kernel' || '' }}${{ github.event.inputs.enable_docker_apps == 'true' && '_apps' || '' }}${{ github.event.inputs.enable_istore == 'true' && '-iStore' || '' }}
-    permissions:  # 👈 新增这一行
-      actions: write      # 👈 新增这一行，允许删除旧 workflow run 记录（解决这个报错的关键）
-      contents: write        # 👈 新增这一行，允许创建 Release、上传固件
+    permissions:
+      actions: write
+      contents: write
 
     steps:
     - name: Checkout
       uses: actions/checkout@main
       with:
-        fetch-depth: 0      # 拉取完整提交历史，供 autocore 按提交时间比较使用
+        fetch-depth: 0
 
-    # 👈 新增：在编译前生成并推送“编制说明.txt”到仓库，这样 GitHub 自动打包的 Source code 就会包含它
     - name: Generate and Commit 编制说明.txt
       run: |
         cat > 编制说明.txt << EOF
@@ -100,7 +96,7 @@ jobs:
         - 安装插件与主题: $([ "${PLUGINS_ENABLED:-true}" = "true" ] && echo "✅ 已勾选" || echo "❌ 未勾选")
         - Docker 内核支持: $([ "${DOCKER_KERNEL_ENABLED:-true}" = "true" ] && echo "✅ 已勾选" || echo "❌ 未勾选")
         - Docker 用户态软件: $([ "${DOCKER_APPS_ENABLED:-false}" = "true" ] && echo "✅ 已勾选" || echo "❌ 未勾选")
-        - 启用 iStore 商店: $([ "${ISTORE_ENABLED:-false}" = "true" ] && echo "✅ 已勾选" || echo "❌ 未勾选")		
+        - 启用 iStore 商店: $([ "${ISTORE_ENABLED:-false}" = "true" ] && echo "✅ 已勾选" || echo "❌ 未勾选")
         EOF
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -112,12 +108,16 @@ jobs:
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
-        sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        # 仅清理磁盘占用，不删 sources.list.d（官方脚本自己管理）
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
         sudo docker image prune --all --force
-        sudo -E apt-get -qq update
-        sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev libtool lrzsz mkisofs msmtp ninja-build p7zip p7zip-full patch pkgconf python2.7 python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
-        sudo -E apt-get -qq autoremove --purge
-        sudo -E apt-get -qq clean
+
+        # 给 apt 加超时和重试，防止单包卡死拖垮整步
+        export APT_OPTS="-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
+
+        # 官方 ImmortalWrt 一键环境脚本（含超时兜底）
+        timeout 1800 sudo bash -c "bash <(curl -fsSL --connect-timeout 15 --max-time 180 https://build-scripts.immortalwrt.org/init_build_environment.sh)"
+
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown $USER:$GROUPS /workdir
@@ -128,7 +128,7 @@ jobs:
         df -hT $PWD
         git clone $REPO_URL -b $REPO_BRANCH ponwrt
         ln -sf /workdir/ponwrt $GITHUB_WORKSPACE/ponwrt
-        cd ponwrt && git config --global --add safe.directory /workdir/ponwrt #我的代码
+        cd ponwrt && git config --global --add safe.directory /workdir/ponwrt
 
     - name: Load custom feeds
       run: |
@@ -148,14 +148,12 @@ jobs:
     - name: Load custom configuration
       run: |
         [ -e files ] && mv files ponwrt/files
-        # 👈 新增：将根目录的 plugin.txt 移入工作区，供 diy-part2.sh 读取
         [ -e plugin.txt ] && cp plugin.txt ponwrt/plugin.txt
         cp ponwrt/$CONFIG_FILE ponwrt/.config
         chmod +x $DIY_P2_SH
         cd ponwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
 
-        # 👈 修改：动态拼接固件前缀，根据 Docker 选项详细区分
         PREFIX="PonWrt_EN758X-ubi"
         if [ "${DOCKER_KERNEL_ENABLED:-false}" = "true" ] && [ "${DOCKER_APPS_ENABLED:-false}" = "true" ]; then
           PREFIX="${PREFIX}_docker"
@@ -171,8 +169,7 @@ jobs:
       run: |
         cd ponwrt
         make defconfig
-        #make download -j8 #原始
-        make download -j$(nproc) #我的代码方案二
+        make download -j$(nproc)
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
 
@@ -181,9 +178,7 @@ jobs:
       run: |
         cd ponwrt
         echo -e "$(nproc) thread compile"
-        make -j$(nproc) || make -j1 || make -j1 V=s   #原始
-        #make -j$(nproc) || make -j1 V=s #我修改的方案二
-        #make -j1 V=s  #我修改的方案一
+        make -j$(nproc) || make -j1 || make -j1 V=s
         echo "status=success" >> $GITHUB_OUTPUT
         grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
         [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(paste -sd '_' DEVICE_NAME)" >> $GITHUB_ENV
@@ -197,7 +192,6 @@ jobs:
       uses: actions/upload-artifact@main
       if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
       with:
-        # Artifact 名称改为固定前缀 + 时间戳（与 firmware 命名风格一致）
         name: PonWrt_bin${{ env.FILE_DATE }}
         path: ponwrt/bin
 
@@ -205,24 +199,18 @@ jobs:
       id: organize
       if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
       run: |
-        # 使用固定的绝对路径作为扁平化目录，避免 cd 导致的相对路径问题
         RELEASE_DIR="/tmp/firmware-release"
         mkdir -p "$RELEASE_DIR"
 
-        # 递归查找所有 .itb / .bin / .manifest / .buildinfo 文件并复制到扁平目录
-        # 说明：ponwrt 的 UBI 固件扩展名是 .itb（不是 .bin），必须同时匹配
-        # 👈 新增：根据 DISABLE_RECOVERY 判断是否过滤 recovery 和 initramfs
         if [ "${DISABLE_RECOVERY:-true}" = "true" ]; then
           find /workdir/ponwrt/bin/targets -type f \( -name "*.itb" -o -name "*.bin" -o -name "*.manifest" -o -name "*.buildinfo" \) ! -name "*recovery*" ! -name "*initramfs*" -exec cp {} "$RELEASE_DIR/" \;
         else
           find /workdir/ponwrt/bin/targets -type f \( -name "*.itb" -o -name "*.bin" -o -name "*.manifest" -o -name "*.buildinfo" \) -exec cp {} "$RELEASE_DIR/" \;
         fi
 
-        # 列出收集到的文件，方便排查
         echo "=== Files collected for release ==="
         ls -lh "$RELEASE_DIR/"
 
-        # 如果没有任何文件被收集到，直接让这一步失败，避免后面带着空路径去上传
         if [ -z "$(ls -A "$RELEASE_DIR")" ]; then
           echo "错误：没有收集到任何固件文件，请检查编译是否成功。"
           exit 1
@@ -235,7 +223,6 @@ jobs:
       uses: actions/upload-artifact@main
       if: steps.organize.outputs.status == 'success' && !cancelled()
       with:
-        # Artifact 名称改为固定前缀 PonWrt_EN758X-ubi (+ 后缀) + 时间戳
         name: ${{ env.FIRMWARE_PREFIX }}${{ env.FILE_DATE }}
         path: ${{ env.FIRMWARE }}
 
@@ -245,7 +232,6 @@ jobs:
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
         touch release.txt
-        # 👈 修改：移除 U盘选项，调整顺序
         echo "## 编译选项" > release.txt
         echo "- **Carbon 主题**: $([ "${CARBON_THEME_ENABLED:-true}" = "true" ] && echo "✅ 已勾选" || echo "❌ 未勾选")" >> release.txt
         echo "- **插件与主题**: $([ "${PLUGINS_ENABLED:-true}" = "true" ] && echo "✅ 已勾选" || echo "❌ 未勾选")" >> release.txt
@@ -255,25 +241,21 @@ jobs:
         echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Upload firmware to release
-      uses: softprops/action-gh-release@v2   # 保留 v2，之前一直可用
+      uses: softprops/action-gh-release@v2
       if: steps.tag.outputs.status == 'success' && !cancelled()
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: release.txt
-        # 直接用固定路径，避免 env.FIRMWARE 意外为空时把 /* 展开到根目录
         files: /tmp/firmware-release/*
 
-    # 👈 修改：修复 gh run list 不支持 createdAt 字段的问题，改用 gh api 准确按时间过滤
     - name: Cleanup Workflow Runs
       if: always()
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         echo "=== 正在清理 Actions 运行记录 ==="
-        
-        # 👈 新增：优先清理已取消 (cancelled) 和失败 (failure) 的记录，保留最新的 2 个方便排查问题
         echo "--- 优先清理 cancelled/failure 记录 ---"
         gh api repos/${{ github.repository }}/actions/runs --paginate | jq -r '
           .workflow_runs
@@ -289,7 +271,6 @@ jobs:
 
         echo "=== 正在清理正常运行记录 (保留最新 ${{ env.KEEP_WORKFLOW_RUNS }} 个且 ${{ env.KEEP_DAYS }} 天内) ==="
         CUTOFF_TS=$(date -u -d "${{ env.KEEP_DAYS }} days ago" +%s)
-        # 使用 gh api 获取完整运行记录，并用 jq 正确解析 created_at 时间戳进行过滤
         gh api repos/${{ github.repository }}/actions/runs --paginate | jq -r --argjson cutoff_ts "$CUTOFF_TS" '
           .workflow_runs
           | map(select(.conclusion != "cancelled" and .conclusion != "failure"))
@@ -304,13 +285,11 @@ jobs:
           fi
         done
 
-    # 👈 修改：增加"保留天数"逻辑，同时清理草稿和旧版本
     - name: Cleanup old Releases and Drafts
       if: env.UPLOAD_RELEASE == 'true' && !cancelled()
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        # 1. 彻底清理所有草稿 (Drafts)
         echo "=== 正在清理所有草稿 ==="
         gh release list --draft --limit 100 --json tagName --jq '.[].tagName' | while read -r tag; do
           if [ -n "$tag" ]; then
@@ -319,7 +298,6 @@ jobs:
           fi
         done
 
-        # 2. 清理旧版本 (保留最新 N 个且 M 天内)
         echo "=== 正在清理旧版本 (保留最新 ${{ env.KEEP_RELEASES }} 个且 ${{ env.KEEP_DAYS }} 天内) ==="
         CUTOFF_TS=$(date -u -d "${{ env.KEEP_DAYS }} days ago" +%s)
         gh release list --exclude-drafts --limit 100 --json tagName,createdAt --jq "
