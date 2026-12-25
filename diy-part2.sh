@@ -121,9 +121,10 @@ set_config() {
 }
 
 # ============================================================
-# 修复 airoha-pon-daemons 缺少 rust-package.mk 的问题（仅兜底）
-# 注意：不添加 MAKE_PATH，不设置 CONFIG_PACKAGE_airoha-pon-daemons=n
-# 该包 Makefile 在根目录，OpenWrt 默认编译方式即可正确执行
+# 修复 rust-package.mk 缺失（仅兜底，不涉及 airoha-pon-daemons 编译方式）
+# airoha-pon-daemons 为 Rust/Cargo 项目，编译由包 Makefile 的
+# Build/Compile 段通过 rust-package.mk 中的 Cargo 宏驱动，
+# 不依赖源码根目录的 Makefile。
 # ============================================================
 RUST_PKG_MK="feeds/packages/lang/rust/rust-package.mk"
 if [ ! -f "$RUST_PKG_MK" ]; then
@@ -134,7 +135,7 @@ if [ ! -f "$RUST_PKG_MK" ]; then
     if [ -s "$RUST_PKG_MK" ]; then
         echo "rust-package.mk 补回成功。"
     else
-        echo "警告：rust-package.mk 下载失败，PON 功能可能受影响。"
+        echo "警告：rust-package.mk 下载失败，Rust 包编译可能受影响。"
     fi
 else
     echo "rust-package.mk 已存在，跳过。"
