@@ -8,36 +8,31 @@
 
 # ============================================================
 # 1. 修改默认后台管理 IP（ponwrt 默认预置 192.168.1.1）
-#    如需修改，取消下面一行注释并改成你要的 IP
 # ============================================================
 # sed -i 's/192.168.1.1/192.168.10.1/g' package/base-files/files/bin/config_generate
 
 # ============================================================
 # 2. 修改固件主机名（默认为 OpenWrt）
-#    取消注释并改成你的设备名称
 # ============================================================
 # sed -i 's/OpenWrt/XG-040G-MD/g' package/base-files/files/bin/config_generate
 
 # ============================================================
-# 3. 只保留 XG-040G-MD、HG5585F-CT和H3C HM2004-DU 仨个机型，关闭其余所有 an7581 设备
-#    采用白名单方式：先关闭全部，再打开指定机型，避免源仓库新增机型被误编译
-#    执行时机：make defconfig 之前，.config 为原始格式，sed 可精确匹配
+# 3. 只保留 XG-040G-MD、HG5585F-CT 和 H3C HM2004-DU 三个机型
 # ============================================================
 
 # 3.1 关闭所有 an7581 设备及其 PACKAGES
 sed -i -E 's/^(CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_[^=]+)=y/# \1 is not set/' .config
 sed -i -E 's/^(CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_[^=]+)=""/# \1 is not set/' .config
 
-# 3.2 打开 XG-040G-MD（基础机型，不含 -usb-sfp 变体）
+# 3.2 打开 XG-040G-MD
 sed -i 's/^# CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi is not set/CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=y/' .config
 sed -i 's/^# CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi is not set/CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_nokia_xg-040g-md-ubi=""/' .config
 
-# 3.3 打开 HG5585F-CT（基础机型，不含 -usb-sfp 变体）
+# 3.3 打开 HG5585F-CT
 sed -i 's/^# CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5585f-ct is not set/CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_fiberhome_hg5585f-ct=y/' .config
 sed -i 's/^# CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_fiberhome_hg5585f-ct is not set/CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_fiberhome_hg5585f-ct=""/' .config
 
-# 👇 3.4 新增：打开 H3C HM2004-DU
-# 增加 grep -q || echo 兜底，防止原始 config 缺失该项导致 sed 失效
+# 3.4 打开 H3C HM2004-DU
 sed -i 's/^# CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_h3c_hm2004-du is not set/CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_h3c_hm2004-du=y/' .config
 grep -q "^CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_h3c_hm2004-du=" .config || echo "CONFIG_TARGET_DEVICE_airoha_an7581_DEVICE_h3c_hm2004-du=y" >> .config
 
@@ -46,15 +41,13 @@ grep -q "^CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_h3c_hm2004-du=" .co
 
 # ============================================================
 # 4. 选中 luci-app-airoha-npu
-#    如果 .config 中已有对应行，则改成 =y；没有则追加
 # ============================================================
-#sed -i 's/^# CONFIG_PACKAGE_luci-app-airoha-npu is not set/CONFIG_PACKAGE_luci-app-airoha-npu=y/' .config
-#grep -q "^CONFIG_PACKAGE_luci-app-airoha-npu=" .config || echo "CONFIG_PACKAGE_luci-app-airoha-npu=y" >> .config
-
 sed -i 's/^# CONFIG_PACKAGE_luci-app-airoha-npu is not set/CONFIG_PACKAGE_luci-app-airoha-npu=y/' .config
 grep -q "^CONFIG_PACKAGE_luci-app-airoha-npu=" .config || echo "CONFIG_PACKAGE_luci-app-airoha-npu=y" >> .config
 
-# 👈 新增：选中 luci-app-traffic 及其依赖 vnstat2
+# ============================================================
+# 5. 选中 luci-app-traffic 及其依赖 vnstat2
+# ============================================================
 echo "选中 luci-app-traffic 和 vnstat2..."
 sed -i 's/^# CONFIG_PACKAGE_luci-app-traffic is not set/CONFIG_PACKAGE_luci-app-traffic=y/' .config
 grep -q "^CONFIG_PACKAGE_luci-app-traffic=" .config || echo "CONFIG_PACKAGE_luci-app-traffic=y" >> .config
@@ -63,12 +56,7 @@ sed -i 's/^# CONFIG_PACKAGE_vnstat2 is not set/CONFIG_PACKAGE_vnstat2=y/' .confi
 grep -q "^CONFIG_PACKAGE_vnstat2=" .config || echo "CONFIG_PACKAGE_vnstat2=y" >> .config
 
 # ============================================================
-# 5. 集成自定义 apk 软件包
-#    把 apk 放到 files/etc/apk/custom-packages/
-#    通过 uci-defaults 脚本在开机时用 --allow-untrusted 安装
-#    （绕过签名校验 + 禁用网络请求，解决：
-#       - wget: exited with error 8
-#       - UNTRUSTED signature）
+# 6. 集成自定义 apk 软件包
 # ============================================================
 if [ -d "$GITHUB_WORKSPACE/apk" ]; then
     echo "发现自定义 apk 目录，开始集成..."
@@ -118,9 +106,7 @@ else
 fi
 
 # ============================================================
-# 第6、7、8、9、10、11段共用：辅助函数 set_config
-# 兼容三种情况：已存在、已注释、不存在
-# 说明：原第6段内部定义，现移到此处供后续各段共用
+# 辅助函数 set_config（供后续各段共用）
 # ============================================================
 set_config() {
     local key="$1"
@@ -135,9 +121,9 @@ set_config() {
 }
 
 # ============================================================
-# 👇 新增：修复 airoha-pon-daemons 缺少 rust-package.mk 的问题
-# 原因：feeds/packages/lang/rust/ 中该文件可能因上游 Rust 迁移而被移除
-# 方案：从 ImmortalWrt packages 仓库补回；下载失败则禁用该包兜底
+# 修复 airoha-pon-daemons 缺少 rust-package.mk 的问题（仅兜底）
+# 注意：不添加 MAKE_PATH，不设置 CONFIG_PACKAGE_airoha-pon-daemons=n
+# 该包 Makefile 在根目录，OpenWrt 默认编译方式即可正确执行
 # ============================================================
 RUST_PKG_MK="feeds/packages/lang/rust/rust-package.mk"
 if [ ! -f "$RUST_PKG_MK" ]; then
@@ -148,50 +134,14 @@ if [ ! -f "$RUST_PKG_MK" ]; then
     if [ -s "$RUST_PKG_MK" ]; then
         echo "rust-package.mk 补回成功。"
     else
-        echo "警告：rust-package.mk 下载失败，尝试禁用 airoha-pon-daemons。"
-        set_config CONFIG_PACKAGE_airoha-pon-daemons n
+        echo "警告：rust-package.mk 下载失败，PON 功能可能受影响。"
     fi
 else
     echo "rust-package.mk 已存在，跳过。"
 fi
 
 # ============================================================
-# 修复 airoha-pon-daemons 在 PKG_BUILD_DIR 根目录找不到 Makefile 的问题
-# 原因：源码 Makefile 不在根目录，OpenWrt 默认在根目录执行 make 会失败
-# 方案：在包的 Makefile 中指定 MAKE_PATH（子目录路径）
-# ============================================================
-PON_DAEMONS_MK="feeds/pon_userspace/airoha-pon-daemons/Makefile"
-if [ -f "$PON_DAEMONS_MK" ]; then
-    if ! grep -q 'MAKE_PATH' "$PON_DAEMONS_MK"; then
-        echo "修补 airoha-pon-daemons Makefile（添加 MAKE_PATH）..."
-        # 在 include $(INCLUDE_DIR)/package.mk 之后插入 MAKE_PATH
-        sed -i '/include $(INCLUDE_DIR)\/package.mk/a\
-MAKE_PATH:=src' "$PON_DAEMONS_MK"
-        if grep -q 'MAKE_PATH' "$PON_DAEMONS_MK"; then
-            echo "airoha-pon-daemons MAKE_PATH 修补成功。"
-        else
-            echo "警告：MAKE_PATH 插入未生效，尝试禁用该包。"
-            set_config CONFIG_PACKAGE_airoha-pon-daemons n
-        fi
-    else
-        echo "airoha-pon-daemons 已有 MAKE_PATH 定义，跳过。"
-    fi
-else
-    echo "未找到 airoha-pon-daemons Makefile，跳过。"
-fi
-
-# ============================================================
-# 禁用 airoha-pon-daemons：源码缺少 Makefile，直接 make 无法编译
-# 该包是 PON 用户态守护进程，禁用后固件仍可生成，但 PON 管理功能缺失
-# 如需保留 PON 功能，需要手动为 Rust 项目编写正确的 OpenWrt Makefile
-# ============================================================
-set_config CONFIG_PACKAGE_airoha-pon-daemons n
-echo "已禁用 airoha-pon-daemons（源码无 Makefile，无法直接编译）。"
-
-
-
-# ============================================================
-# 6. 启用 iStore 商店（云编译时可选，默认关闭）
+# 7. 启用 iStore 商店（云编译时可选）
 # ============================================================
 if [ "${ISTORE_ENABLED:-false}" = "true" ]; then
     echo "iStore 商店已启用，开始配置..."
@@ -199,11 +149,11 @@ if [ "${ISTORE_ENABLED:-false}" = "true" ]; then
     set_config CONFIG_PACKAGE_luci-i18n-store-zh-cn y
     echo "iStore 商店配置完成。"
 else
-    echo "iStore 商店未启用（ISTORE_ENABLED=${ISTORE_ENABLED:-false}），跳过第 6 段。"
+    echo "iStore 商店未启用（ISTORE_ENABLED=${ISTORE_ENABLED:-false}），跳过第 7 段。"
 fi
 
 # ============================================================
-# 7. 启用 plugin.txt 中的插件与主题（云编译时可选）
+# 8. 启用 plugin.txt 中的插件与主题（云编译时可选）
 # ============================================================
 if [ "${PLUGINS_ENABLED:-false}" = "true" ]; then
     echo "插件与主题支持已启用，开始配置..."
@@ -247,14 +197,14 @@ if [ "${PLUGINS_ENABLED:-false}" = "true" ]; then
         done < "$GITHUB_WORKSPACE/plugin.txt"
         echo "插件与主题配置完成。"
     else
-        echo "未找到 plugin.txt，跳过第 7 段。"
+        echo "未找到 plugin.txt，跳过第 8 段。"
     fi
 else
-    echo "插件与主题支持未启用（PLUGINS_ENABLED=${PLUGINS_ENABLED:-false}），跳过第 7 段。"
+    echo "插件与主题支持未启用（PLUGINS_ENABLED=${PLUGINS_ENABLED:-false}），跳过第 8 段。"
 fi
 
 # ============================================================
-# 8. 启用 Docker 内核支持（云编译时可选）
+# 9. 启用 Docker 内核支持（云编译时可选）
 # ============================================================
 if [ "${DOCKER_KERNEL_ENABLED:-false}" = "true" ]; then
     echo "Docker 内核支持已启用，开始配置..."
@@ -287,11 +237,11 @@ if [ "${DOCKER_KERNEL_ENABLED:-false}" = "true" ]; then
     done
     echo "Docker 内核支持配置完成。"
 else
-    echo "Docker 内核支持未启用（DOCKER_KERNEL_ENABLED=${DOCKER_KERNEL_ENABLED:-false}），跳过第 8 段。"
+    echo "Docker 内核支持未启用（DOCKER_KERNEL_ENABLED=${DOCKER_KERNEL_ENABLED:-false}），跳过第 9 段。"
 fi
 
 # ============================================================
-# 9. 启用 Docker 用户态软件（云编译时可选）
+# 10. 启用 Docker 用户态软件（云编译时可选）
 # ============================================================
 if [ "${DOCKER_APPS_ENABLED:-false}" = "true" ]; then
     echo "Docker 用户态软件已启用，开始配置..."
@@ -306,11 +256,11 @@ if [ "${DOCKER_APPS_ENABLED:-false}" = "true" ]; then
     done
     echo "Docker 用户态软件配置完成。"
 else
-    echo "Docker 用户态软件未启用（DOCKER_APPS_ENABLED=${DOCKER_APPS_ENABLED:-false}），跳过第 9 段。"
+    echo "Docker 用户态软件未启用（DOCKER_APPS_ENABLED=${DOCKER_APPS_ENABLED:-false}），跳过第 10 段。"
 fi
 
 # ============================================================
-# 10. U盘驱动 + 自动挂载 + Samba4（云编译时可开关，默认启用）
+# 11. U盘驱动 + 自动挂载 + Samba4（默认启用）
 # ============================================================
 if [ "${USB_STORAGE_ENABLED:-true}" = "true" ]; then
     echo "U盘驱动与Samba4支持已启用，开始配置..."
@@ -356,20 +306,18 @@ if [ "${USB_STORAGE_ENABLED:-true}" = "true" ]; then
     done
     echo "U盘驱动与Samba4配置完成。"
 else
-    echo "U盘驱动与Samba4未启用（USB_STORAGE_ENABLED=${USB_STORAGE_ENABLED:-true}），跳过第 10 段。"
+    echo "U盘驱动与Samba4未启用（USB_STORAGE_ENABLED=${USB_STORAGE_ENABLED:-true}），跳过第 11 段。"
 fi
 
 # ============================================================
-# 11. 启用 luci-theme-carbon 主题（云编译时可选，默认关闭）
-#     是否执行由 workflow_dispatch 的 enable_carbon_theme 开关控制
-#     对应环境变量：CARBON_THEME_ENABLED = true / false
+# 12. 启用 luci-theme-carbon 主题（云编译时可选）
 # ============================================================
 if [ "${CARBON_THEME_ENABLED:-false}" = "true" ]; then
     echo "luci-theme-carbon 主题已启用，开始配置..."
     set_config CONFIG_PACKAGE_luci-theme-carbon y
     echo "luci-theme-carbon 配置完成。"
 else
-    echo "luci-theme-carbon 未启用（CARBON_THEME_ENABLED=${CARBON_THEME_ENABLED:-false}），跳过第 11 段。"
+    echo "luci-theme-carbon 未启用（CARBON_THEME_ENABLED=${CARBON_THEME_ENABLED:-false}），跳过第 12 段。"
 fi
 
-echo "diy-part2.sh done: 仅保留 XG-040G-MD、HG5585F-CT和H3C HM2004-DU 仨个机型，选中 luci-app-airoha-npu，集成自定义 apk；插件/主题可选；iStore 可选；Docker内核/用户态可选；U盘驱动+Samba4 默认启用；Carbon主题可选。"
+echo "diy-part2.sh done: 仅保留 XG-040G-MD、HG5585F-CT 和 H3C HM2004-DU 三个机型，PON 管理功能保留，集成自定义 apk；插件/主题可选；iStore 可选；Docker 内核/用户态可选；U盘驱动+Samba4 默认启用；Carbon 主题可选。"
