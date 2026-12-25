@@ -112,9 +112,6 @@ jobs:
         sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
         sudo docker image prune --all --force
 
-        # 给 apt 加超时和重试，防止单包卡死拖垮整步
-        export APT_OPTS="-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=3"
-
         # 官方 ImmortalWrt 一键环境脚本（含超时兜底）
         timeout 1800 sudo bash -c "bash <(curl -fsSL --connect-timeout 15 --max-time 180 https://build-scripts.immortalwrt.org/init_build_environment.sh)"
 
@@ -163,6 +160,21 @@ jobs:
           PREFIX="${PREFIX}_docker_apps"
         fi
         echo "FIRMWARE_PREFIX=${PREFIX}" >> $GITHUB_ENV
+
+    # 👇 新增：配置 Cargo 镜像源并启用重试，解决 airoha-pon-daemons 编译时
+    #    从 crates.io 拉取依赖出现 "curl failed" 的网络问题
+    - name: Configure Cargo mirror
+      run: |
+        mkdir -p ~/.cargo
+        cat > ~/.cargo/config.toml << 'EOF'
+        [source.crates-io]
+        replace-with = 'ustc'
+        [source.ustc]
+        registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
+        [net]
+        retry = 3
+        git-fetch-with-cli = true
+        EOF
 
     - name: Download package
       id: package
