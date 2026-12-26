@@ -6,6 +6,12 @@
 # 执行时机：workflow 中 "Load custom feeds" 步骤
 # 当前工作目录：ponwrt/
 
+# 确保 jq 可用（fetch_latest_apks 依赖 jq 解析 GitHub API）
+if ! command -v jq &>/dev/null; then
+    echo "jq 未安装，尝试安装..."
+    sudo apt-get update -qq && sudo apt-get install -y -qq jq || true
+fi
+
 # ============================================================
 # 1. 移除不需要的 feed（可选）
 # ============================================================
@@ -20,14 +26,14 @@ else
     echo "package/luci-app-airoha-npu already exists, skip clone."
 fi
 
-# 👈 新增：克隆 luci-theme-carbon 主题
+# 克隆 luci-theme-carbon 主题
 if [ ! -d "package/luci-theme-carbon" ]; then
     git clone --depth=1 https://github.com/mrjoechen/luci-theme-carbon.git package/luci-theme-carbon
 else
     echo "package/luci-theme-carbon already exists, skip clone."
 fi
 
-# 👈 新增：克隆 luci-app-traffic 源码直接编译
+# 克隆 luci-app-traffic 源码直接编译
 if [ ! -d "package/luci-app-traffic" ]; then
     git clone --depth=1 https://github.com/shb110119/luci-app-traffic.git package/luci-app-traffic
 else
@@ -50,14 +56,12 @@ APK_DIR="$GITHUB_WORKSPACE/apk"
 mkdir -p "$APK_DIR"
 UPDATE_APK=false
 
-# 封装通用的 API 获取和下载逻辑
 fetch_latest_apks() {
     local target_repo="$1"
     local filter_pattern="$2"
     
     echo "--> 处理仓库: $target_repo"
     
-    # 获取 API JSON
     local latest_release_json=$(curl -s "https://api.github.com/repos/$target_repo/releases/latest")
     if [[ -z "$latest_release_json" ]] || [[ "$(echo "$latest_release_json" | jq -r '.message')" == "Not Found" ]]; then
         latest_release_json=$(curl -s "https://api.github.com/repos/$target_repo/releases" | jq '.[0]')
@@ -69,9 +73,7 @@ fetch_latest_apks() {
     if [ -n "$latest_tag" ] && [ "$latest_tag" != "null" ]; then
         local remote_ts=$(date -d "$remote_published_at" +%s)
         
-        # 使用子 shell 避免 while 循环内部变量丢失
         while read -r asset_name; do
-            # 过滤出需要的 apk 文件
             if [[ "$asset_name" == $filter_pattern ]]; then
                 local pkg_prefix=$(echo "$asset_name" | grep -oE '^[a-zA-Z0-9-]+' | sed 's/-[0-9].*//')
                 local need_download=false
@@ -110,13 +112,8 @@ fetch_latest_apks() {
     fi
 }
 
-# 拉取 qwe-qaq/luci-app 的 natmode 和 pon-status 包
 fetch_latest_apks "qwe-qaq/luci-app" "luci-app-natmode*.apk|luci-app-pon-status*.apk"
 
-# 👈 删除：已改用源码编译 luci-app-traffic，不再下载其 APK
-# fetch_latest_apks "shb110119/luci-app-traffic" "*.apk"
-
-# 👈 如果下载了新的 APK，把它推送到你的 GitHub 仓库
 if [ "$UPDATE_APK" = true ]; then
     echo "正在将最新的 APK 推送到仓库..."
     cd "$GITHUB_WORKSPACE"
@@ -156,5 +153,4 @@ else
     echo "警告：autocore/Makefile 或源码 autocore/Makefile 不存在，跳过覆盖。"
 fi
 
-echo "diy-part1.sh done: luci-app-airoha-npu cloned, luci-theme-carbon cloned, luci-app-traffic cloned, small feed added, apk downloaded, autocore checked."
-
+echo "diy-part1.sh done."
