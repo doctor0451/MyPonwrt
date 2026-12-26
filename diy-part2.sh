@@ -138,53 +138,41 @@ else
 fi
 
 # ============================================================
-# 诊断并修补 airoha-pon-daemons Makefile
-# 该包是 Rust/Cargo 项目，必须通过 rust-package.mk 的
-# Build/Compile/Cargo 宏驱动编译，否则会退化为默认 make
-# 并在源码根目录报 "No targets specified and no makefile found"
+# 强制修补 airoha-pon-daemons Makefile：确保走 Cargo 编译
+# 不依赖诊断判断，直接替换 Build/Compile 定义
 # ============================================================
 PON_DAEMONS_MK="feeds/pon_userspace/airoha-pon-daemons/Makefile"
 if [ -f "$PON_DAEMONS_MK" ]; then
-    echo "=== 诊断 airoha-pon-daemons Makefile ==="
-    
-    # 检查是否包含 rust-package.mk 引用
+    echo "=== 强制修补 airoha-pon-daemons Makefile ==="
+
+    # 1. 确保引用 rust-package.mk
     if ! grep -q "rust-package.mk" "$PON_DAEMONS_MK"; then
-        echo "缺少 rust-package.mk 引用，尝试补入..."
-        # 在 include $(INCLUDE_DIR)/package.mk 之后插入
-        if grep -q 'include $(INCLUDE_DIR)/package.mk' "$PON_DAEMONS_MK"; then
-            sed -i '/include $(INCLUDE_DIR)\/package.mk/a\
+        sed -i '/include $(INCLUDE_DIR)\/package.mk/a\
 include $(INCLUDE_DIR)/rust-package.mk' "$PON_DAEMONS_MK"
-            echo "已插入 rust-package.mk 引用。"
-        else
-            echo "警告：未找到 package.mk 引用行，无法自动插入。"
-        fi
-    else
-        echo "rust-package.mk 引用已存在。"
+        echo "已插入 rust-package.mk 引用。"
     fi
-    
-    # 检查 Build/Compile 是否调用 Cargo 宏
-    if ! grep -q "Build/Compile/Cargo" "$PON_DAEMONS_MK"; then
-        echo "Build/Compile 未调用 Cargo 宏，尝试补入..."
-        # 如果 Makefile 末尾没有 Build/Compile 定义，追加
-        if ! grep -q "^define Build/Compile" "$PON_DAEMONS_MK"; then
-            cat >> "$PON_DAEMONS_MK" <<'EOF'
+
+    # 2. 删除已有的 Build/Compile 定义（无论内容是什么）
+    # 使用 awk 删除从 "define Build/Compile" 到 "endef" 的块
+    awk '
+        /^define Build\/Compile/ { skip=1; next }
+        skip && /^endef/ { skip=0; next }
+        !skip { print }
+    ' "$PON_DAEMONS_MK" > "$PON_DAEMONS_MK.tmp" && mv "$PON_DAEMONS_MK.tmp" "$PON_DAEMONS_MK"
+
+    # 3. 在文件末尾追加正确的 Cargo Build/Compile
+    cat >> "$PON_DAEMONS_MK" <<'EOF'
 
 define Build/Compile
 	$(call Build/Compile/Cargo)
 endef
 EOF
-            echo "已追加 Build/Compile/Cargo 定义。"
-        else
-            echo "警告：已有 Build/Compile 定义但未调用 Cargo，需手动检查。"
-        fi
-    else
-        echo "Build/Compile/Cargo 调用已存在。"
-    fi
-    
+
+    echo "已强制替换 Build/Compile 为 Cargo 宏。"
     echo "=== 修补后关键行 ==="
-    grep -n "rust-package.mk\|Build/Compile\|MAKE_PATH\|Cargo" "$PON_DAEMONS_MK" || true
+    grep -n "rust-package.mk\|Build/Compile\|Cargo" "$PON_DAEMONS_MK" || true
 else
-    echo "诊断：未找到 $PON_DAEMONS_MK（feeds 可能未正确安装）"
+    echo "警告：未找到 $PON_DAEMONS_MK，无法修补。"
 fi
 
 # ============================================================
