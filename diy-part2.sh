@@ -139,26 +139,27 @@ fi
 
 # ============================================================
 # 强制修补 airoha-pon-daemons Makefile：确保走 Cargo 编译
-# 不依赖诊断判断，直接替换 Build/Compile 定义
+# 不依赖模糊匹配，直接删除所有 Build/Compile 相关行后追加正确宏
 # ============================================================
 PON_DAEMONS_MK="feeds/pon_userspace/airoha-pon-daemons/Makefile"
 if [ -f "$PON_DAEMONS_MK" ]; then
-    echo "=== 强制修补 airoha-pon-daemons Makefile ==="
+    echo "=== 诊断 airoha-pon-daemons Makefile 原始内容 ==="
+    cat "$PON_DAEMONS_MK"
+
+    echo "=== 开始强制修补 ==="
 
     # 1. 确保引用 rust-package.mk
     if ! grep -q "rust-package.mk" "$PON_DAEMONS_MK"; then
         sed -i '/include $(INCLUDE_DIR)\/package.mk/a\
 include $(INCLUDE_DIR)/rust-package.mk' "$PON_DAEMONS_MK"
         echo "已插入 rust-package.mk 引用。"
+    else
+        echo "rust-package.mk 引用已存在。"
     fi
 
-    # 2. 删除已有的 Build/Compile 定义（无论内容是什么）
-    # 使用 awk 删除从 "define Build/Compile" 到 "endef" 的块
-    awk '
-        /^define Build\/Compile/ { skip=1; next }
-        skip && /^endef/ { skip=0; next }
-        !skip { print }
-    ' "$PON_DAEMONS_MK" > "$PON_DAEMONS_MK.tmp" && mv "$PON_DAEMONS_MK.tmp" "$PON_DAEMONS_MK"
+    # 2. 删除所有 Build/Compile 相关行（define/endef/缩进命令）
+    # 使用 sed 删除从 "define Build/Compile" 到 "endef" 的整块
+    sed -i '/^define Build\/Compile/,/^endef/d' "$PON_DAEMONS_MK"
 
     # 3. 在文件末尾追加正确的 Cargo Build/Compile
     cat >> "$PON_DAEMONS_MK" <<'EOF'
@@ -168,11 +169,15 @@ define Build/Compile
 endef
 EOF
 
-    echo "已强制替换 Build/Compile 为 Cargo 宏。"
+    echo "=== 修补后 Makefile 内容 ==="
+    cat "$PON_DAEMONS_MK"
+
     echo "=== 修补后关键行 ==="
     grep -n "rust-package.mk\|Build/Compile\|Cargo" "$PON_DAEMONS_MK" || true
 else
     echo "警告：未找到 $PON_DAEMONS_MK，无法修补。"
+    echo "当前 feeds/pon_userspace 目录内容："
+    ls -la feeds/pon_userspace/ 2>/dev/null || echo "目录不存在"
 fi
 
 # ============================================================
