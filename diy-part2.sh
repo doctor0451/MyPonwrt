@@ -151,7 +151,7 @@ if [ -f "$PON_DAEMONS_MK" ]; then
     # 1. 确保引用 rust-package.mk
     if ! grep -q "rust-package.mk" "$PON_DAEMONS_MK"; then
         sed -i '/include $(INCLUDE_DIR)\/package.mk/a\
-		include $(INCLUDE_DIR)/rust-package.mk' "$PON_DAEMONS_MK"
+include $(INCLUDE_DIR)/rust-package.mk' "$PON_DAEMONS_MK"
         echo "已插入 rust-package.mk 引用。"
     else
         echo "rust-package.mk 引用已存在。"
@@ -164,10 +164,10 @@ if [ -f "$PON_DAEMONS_MK" ]; then
     # 3. 在文件末尾追加正确的 Cargo Build/Compile
     cat >> "$PON_DAEMONS_MK" <<'EOF'
 
-		define Build/Compile
-			$(call Build/Compile/Cargo)
-		endef
-		EOF
+define Build/Compile
+	$(call Build/Compile/Cargo)
+endef
+EOF
 
     echo "=== 修补后 Makefile 内容 ==="
     cat "$PON_DAEMONS_MK"
